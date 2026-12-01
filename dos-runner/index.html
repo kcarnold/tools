@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DOS Runner</title>
+  <!-- js-dos's own CDN (v8.js-dos.com) has been unreliable, so load the npm release from jsdelivr. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/js-dos@8.5.4/dist/js-dos.css">
+  <script src="https://cdn.jsdelivr.net/npm/js-dos@8.5.4/dist/js-dos.js"></script>
+  <style>
+    :root { color-scheme: light dark; --bg: #f9fafb; --fg: #111827; --muted: #6b7280; --card: #fff; --border: #d1d5db; --accent: #2563eb; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #111827; --fg: #f9fafb; --muted: #9ca3af; --card: #1f2937; --border: #4b5563; --accent: #60a5fa; }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { background: var(--bg); color: var(--fg); font-family: -apple-system, Helvetica, Arial, sans-serif; line-height: 1.5; }
+    #intro { max-width: 40rem; margin: 0 auto; padding: 2rem 1.25rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.75rem; }
+    .lede { margin: 0 0 1.5rem; color: var(--muted); }
+    #drop { display: block; padding: 3rem 1.5rem; border: 2px dashed var(--border); border-radius: .75rem;
+            background: var(--card); text-align: center; cursor: pointer; }
+    #drop.over { border-color: var(--accent); }
+    #drop strong { color: var(--accent); }
+    #file { display: none; }
+    #pick { display: none; margin-top: 1.5rem; padding: 1rem 1.25rem; border: 1px solid var(--border);
+            border-radius: .75rem; background: var(--card); }
+    #pick select { width: 100%; font: inherit; padding: .4rem; margin: .5rem 0 .75rem; }
+    button { font: inherit; padding: .45rem 1rem; border-radius: .5rem; border: 1px solid var(--accent);
+             background: var(--accent); color: #fff; cursor: pointer; }
+    #error { color: #dc2626; }
+    .fine { color: var(--muted); font-size: .9rem; margin-top: 1.5rem; }
+    #dos { display: none; position: fixed; inset: 0; }
+    body.running #intro { display: none; }
+    body.running #dos { display: block; }
+  </style>
+</head>
+<body>
+  <main id="intro">
+    <h1>DOS Runner</h1>
+    <p class="lede">Drop a ZIP of a DOS program here to run it in your browser with
+      <a href="https://js-dos.com/">js-dos</a>. Nothing is uploaded: it all runs on your computer.</p>
+
+    <label id="drop" for="file">
+      <strong>Drop a .zip or .jsdos file</strong><br>or click to choose one
+    </label>
+    <input id="file" type="file" accept=".zip,.jsdos">
+    <p id="error" role="alert"></p>
+
+    <div id="pick">
+      <label for="exe">Which program should start?</label>
+      <select id="exe"></select>
+      <button id="run">Run</button>
+    </div>
+
+    <p class="fine">The ZIP's contents become drive C:. A .jsdos bundle (or a ZIP with a
+      <code>.jsdos/dosbox.conf</code>) runs with its own settings.</p>
+  </main>
+  <div id="dos"></div>
+
+  <script type="module">
+    import { unzipSync, zipSync, strToU8 } from 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js';
+
+    const EMULATORS = 'https://cdn.jsdelivr.net/npm/js-dos@8.5.4/dist/emulators/';
+    const $ = id => document.getElementById(id);
+    let files = null;
+
+    function showError(msg) { $('error').textContent = msg; }
+
+    async function load(file) {
+      showError('');
+      $('pick').style.display = 'none';
+      let bytes = new Uint8Array(await file.arrayBuffer());
+      try {
+        files = unzipSync(bytes);
+      } catch (e) {
+        showError(`Couldn't read ${file.name} as a ZIP file.`);
+        return;
+      }
+      const names = Object.keys(files);
+      if (names.some(n => n.toLowerCase() === '.jsdos/dosbox.conf')) {
+        run(bytes);  // already a js-dos bundle
+        return;
+      }
+      const exes = names.filter(n => /\.(exe|com|bat)$/i.test(n)).sort(byLikelihood);
+      if (exes.length === 0) {
+        showError('No .EXE, .COM, or .BAT files in that ZIP. Starting at a DOS prompt instead.');
+      }
+      const select = $('exe');
+      select.replaceChildren(
+        ...exes.map(n => new Option(n, n)),
+        new Option('(just a DOS prompt)', ''),
+      );
+      if (exes.length <= 1) { start(exes[0] ?? ''); return; }
+      $('pick').style.display = 'block';
+      $('run').focus();
+    }
+
+    // Programs near the top of the archive that aren't installers come first.
+    function byLikelihood(a, b) {
+      const score = n => {
+        const base = n.split('/').pop().toLowerCase();
+        let s = n.split('/').length * 10;
+        if (/^(setup|install|uninst|config|setsound|sound|patch|readme|dos4gw|cwsdpmi)/.test(base)) s += 50;
+        if (base.endsWith('.bat')) s += 2;
+        if (base.endsWith('.com')) s += 1;
+        return s;
+      };
+      return score(a) - score(b) || a.localeCompare(b);
+    }
+
+    function dosPath(n) { return n.replace(/\//g, '\\'); }
+
+    function start(exe) {
+      const lines = ['echo off', 'mount c .', 'c:'];
+      if (exe) {
+        const parts = exe.split('/');
+        const prog = parts.pop();
+        if (parts.length) lines.push(`cd \\${dosPath(parts.join('/'))}`);
+        lines.push(prog);
+      }
+      const conf = DOSBOX_CONF + lines.join('\n') + '\n';
+      const bundle = zipSync({
+        ...files,
+        '.jsdos/dosbox.conf': strToU8(conf),
+        '.jsdos/jsdos.json': strToU8(JSON.stringify({ version: 'js-dos-v8' })),
+      }, { level: 0 });
+      run(bundle);
+    }
+
+    function run(bundle) {
+      document.body.classList.add('running');
+      const url = URL.createObjectURL(new Blob([bundle], { type: 'application/zip' }));
+      Dos($('dos'), { url, pathPrefix: EMULATORS, autoStart: true });
+    }
+
+    const DOSBOX_CONF = `[sdl]
+autolock=false
+fullscreen=false
+output=surface
+sensitivity=100
+waitonerror=true
+usescancodes=true
+[dosbox]
+machine=svga_s3
+memsize=16
+[cpu]
+core=auto
+cputype=auto
+cycles=auto
+[mixer]
+nosound=false
+rate=44100
+blocksize=1024
+prebuffer=20
+[render]
+frameskip=0
+aspect=false
+scaler=none
+[midi]
+mpu401=intelligent
+mididevice=default
+[sblaster]
+sbtype=sb16
+sbbase=220
+irq=7
+dma=1
+hdma=5
+sbmixer=true
+oplmode=auto
+oplemu=default
+oplrate=44100
+[gus]
+gus=false
+[speaker]
+pcspeaker=true
+pcrate=44100
+tandy=auto
+disney=true
+[joystick]
+joysticktype=auto
+[dos]
+xms=true
+ems=true
+umb=true
+keyboardlayout=auto
+[ipx]
+ipx=true
+[autoexec]
+`;
+
+    $('file').addEventListener('change', e => { if (e.target.files[0]) load(e.target.files[0]); });
+    $('run').addEventListener('click', () => start($('exe').value));
+    const drop = $('drop');
+    for (const t of ['dragenter', 'dragover']) {
+      document.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); });
+    }
+    document.addEventListener('dragleave', e => { if (!e.relatedTarget) drop.classList.remove('over'); });
+    document.addEventListener('drop', e => {
+      e.preventDefault();
+      drop.classList.remove('over');
+      if (!document.body.classList.contains('running') && e.dataTransfer.files[0]) load(e.dataTransfer.files[0]);
+    });
+  </script>
+</body>
+</html>
