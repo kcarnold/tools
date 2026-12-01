@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shower Timer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Shower Timer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent2: #818cf8;
+    --danger: #f87171;
+    --green: #4ade80;
+    --r: 16px;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  /* ── Layout shells ── */
+  .screen {
+    display: none;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top, 16px) env(safe-area-inset-right, 16px) env(safe-area-inset-bottom, 16px) env(safe-area-inset-left, 16px);
+    padding-top: max(env(safe-area-inset-top), 20px);
+    padding-bottom: max(env(safe-area-inset-bottom), 20px);
+  }
+  .screen.active { display: flex; }
+
+  /* ── User Select screen ── */
+  #screen-users {
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+  }
+  .screen-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.3px;
+  }
+  .screen-title span { color: var(--accent); }
+  .user-list {
+    width: 100%;
+    max-width: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .user-btn {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 20px;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: var(--r);
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.1s;
+    width: 100%;
+  }
+  .user-btn:active { transform: scale(0.97); }
+  .user-avatar {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+  .user-name {
+    font-size: 20px;
+    font-weight: 600;
+    flex: 1;
+    text-align: left;
+    color: var(--text);
+  }
+  .user-btn:hover { border-color: var(--accent); }
+
+  .add-user-btn {
+    display: flex; align-items: center; justify-content: center;
+    gap: 8px;
+    padding: 14px 20px;
+    background: transparent;
+    border: 2px dashed var(--border);
+    border-radius: var(--r);
+    color: var(--muted);
+    font-size: 16px;
+    cursor: pointer;
+    width: 100%;
+    max-width: 360px;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .add-user-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Timer screen ── */
+  #screen-timer {
+    align-items: center;
+    gap: 0;
+  }
+
+  .timer-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 400px;
+    padding-bottom: 12px;
+  }
+  .current-user-chip {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 12px;
+    background: var(--surface);
+    border-radius: 24px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .chip-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+  }
+  .icon-btn {
+    width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface);
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background 0.15s;
+    border: none;
+    color: var(--muted);
+    font-size: 18px;
+  }
+  .icon-btn:hover { background: var(--border); color: var(--text); }
+
+  /* Ring */
+  .ring-wrap {
+    position: relative;
+    width: min(280px, 70vw);
+    height: min(280px, 70vw);
+    margin: 8px 0 12px;
+    flex-shrink: 0;
+  }
+  .ring-svg {
+    width: 100%; height: 100%;
+    transform: rotate(-90deg);
+  }
+  .ring-bg { fill: none; stroke: var(--surface); }
+  .ring-progress {
+    fill: none;
+    stroke: var(--accent);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.4s linear, stroke 0.4s;
+  }
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  #elapsed-display {
+    font-size: clamp(48px, 14vw, 72px);
+    font-weight: 700;
+    letter-spacing: -2px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  #interval-label {
+    font-size: 13px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+
+  /* Chime indicator */
+  .chime-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 28px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .chime-dots {
+    display: flex; gap: 4px; align-items: center;
+  }
+  .chime-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--border);
+    transition: background 0.2s, transform 0.2s;
+  }
+  .chime-dot.filled { background: var(--accent); }
+  .chime-dot.bong { width: 12px; height: 12px; background: var(--accent2); }
+  .chime-dot.bong.filled { background: var(--accent2); transform: scale(1.2); }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 320px;
+    margin-top: auto;
+    padding-top: 12px;
+  }
+  .btn-primary {
+    width: 100%;
+    padding: 18px;
+    font-size: 20px;
+    font-weight: 700;
+    border: none;
+    border-radius: var(--r);
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    background: var(--accent);
+    color: #0f172a;
+  }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-primary.running {
+    background: var(--danger);
+    color: #fff;
+  }
+  /* Finish is a deliberate, visually distinct action (green), separate from the
+     big Pause/Resume button so a stray tap can never end or duplicate a shower. */
+  .btn-finish {
+    width: 100%;
+    padding: 16px;
+    font-size: 18px;
+    font-weight: 700;
+    border: none;
+    border-radius: var(--r);
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    background: var(--green);
+    color: #0f172a;
+  }
+  .btn-finish:active { transform: scale(0.97); }
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+  }
+  .btn-secondary {
+    flex: 1;
+    padding: 14px;
+    font-size: 16px;
+    font-weight: 600;
+    border: 2px solid var(--border);
+    border-radius: var(--r);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, transform 0.1s;
+  }
+  .btn-secondary:active { transform: scale(0.97); }
+  .btn-secondary:hover { border-color: var(--text); color: var(--text); }
+  .btn-secondary:disabled { opacity: 0.35; pointer-events: none; }
+
+  /* Banner */
+  #wake-banner {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #422006;
+    border-radius: 10px;
+    font-size: 13px;
+    color: #fed7aa;
+    margin-bottom: 8px;
+    width: 100%;
+    max-width: 400px;
+    text-align: left;
+  }
+  #wake-banner.visible { display: flex; }
+
+  /* ── Settings panel ── */
+  .overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.6);
+    z-index: 10;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .overlay.open { display: flex; }
+  .panel {
+    background: var(--surface);
+    border-radius: 24px 24px 0 0;
+    padding: 24px 24px max(env(safe-area-inset-bottom), 24px);
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .panel-handle {
+    width: 36px; height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    margin: 0 auto -8px;
+  }
+  .panel-title {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .setting-label { font-size: 16px; font-weight: 500; }
+  .setting-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    background: var(--bg);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .step-btn {
+    width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .step-btn:hover { background: var(--border); }
+  .step-val {
+    min-width: 36px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Toggle switch */
+  .toggle-wrap { display: flex; align-items: center; }
+  .toggle { position: relative; width: 48px; height: 28px; cursor: pointer; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute; inset: 0;
+    background: var(--border);
+    border-radius: 14px;
+    transition: background 0.2s;
+  }
+  .toggle input:checked + .toggle-track { background: var(--accent); }
+  .toggle-thumb {
+    position: absolute;
+    top: 4px; left: 4px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s;
+    pointer-events: none;
+  }
+  .toggle input:checked ~ .toggle-thumb { transform: translateX(20px); }
+
+  /* User management in settings */
+  .user-mgmt { display: flex; flex-direction: column; gap: 8px; }
+  .user-mgmt-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px;
+    background: var(--bg);
+    border-radius: 10px;
+  }
+  .user-mgmt-name { flex: 1; font-size: 15px; font-weight: 500; }
+  .del-btn {
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    border: none; background: transparent;
+    color: var(--muted); font-size: 18px;
+    cursor: pointer; border-radius: 6px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .del-btn:hover { color: var(--danger); background: rgba(248,113,113,0.1); }
+  .new-user-row {
+    display: flex; gap: 8px;
+  }
+  .text-input {
+    flex: 1;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .text-input:focus { border-color: var(--accent); }
+  .btn-add {
+    padding: 10px 16px;
+    background: var(--accent);
+    color: #0f172a;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .emoji-pick {
+    display: flex; gap: 6px; flex-wrap: wrap;
+  }
+  .emoji-opt {
+    font-size: 22px;
+    padding: 4px;
+    cursor: pointer;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    transition: border-color 0.15s;
+  }
+  .emoji-opt.selected { border-color: var(--accent); }
+
+  .color-pick {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .color-opt {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 3px solid transparent;
+    transition: border-color 0.15s, transform 0.1s;
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+  .color-opt:hover { transform: scale(1.1); }
+  .color-opt.selected { outline-color: var(--text); }
+
+  /* ── History screen ── */
+  #screen-history {
+    align-items: center;
+    gap: 20px;
+  }
+  .history-topbar {
+    display: flex; align-items: center; gap: 12px;
+    width: 100%; max-width: 400px;
+  }
+  .back-btn {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface); border-radius: 50%;
+    cursor: pointer; border: none; color: var(--muted); font-size: 18px;
+  }
+  .back-btn:hover { color: var(--text); }
+  .history-title { font-size: 20px; font-weight: 700; }
+
+  .user-tabs {
+    display: flex; gap: 8px;
+    width: 100%; max-width: 400px;
+    overflow-x: auto; padding-bottom: 2px;
+  }
+  .user-tab {
+    padding: 8px 16px;
+    border-radius: 24px;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer;
+    border: 2px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    white-space: nowrap;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .user-tab.active {
+    background: var(--accent);
+    color: #0f172a;
+    border-color: var(--accent);
+  }
+
+  .stats-row {
+    display: flex; gap: 12px;
+    width: 100%; max-width: 400px;
+  }
+  .stat-card {
+    flex: 1;
+    background: var(--surface);
+    border-radius: var(--r);
+    padding: 14px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .stat-val { font-size: 22px; font-weight: 700; }
+  .stat-label { font-size: 12px; color: var(--muted); }
+
+  .bars-section {
+    width: 100%; max-width: 400px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .bars-title { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .bar-row {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .bar-date { font-size: 12px; color: var(--muted); width: 60px; flex-shrink: 0; }
+  .bar-ampm { opacity: 0.7; }
+  .bar-track {
+    flex: 1; height: 24px;
+    background: var(--surface);
+    border-radius: 6px;
+    position: relative;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 6px;
+    background: var(--accent);
+    min-width: 4px;
+    display: flex; align-items: center; padding-left: 8px;
+    transition: width 0.4s;
+  }
+  .avg-line {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 2px;
+    background: repeating-linear-gradient(to bottom, #ef4444 0, #ef4444 3px, transparent 3px, transparent 6px);
+    z-index: 2;
+    pointer-events: none;
+  }
+  .bars-title-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .avg-legend {
+    font-size: 11px; color: var(--muted);
+    display: flex; align-items: center; gap: 5px;
+  }
+  .avg-legend-swatch {
+    width: 10px; height: 2px;
+    background: repeating-linear-gradient(to right, #ef4444 0, #ef4444 3px, transparent 3px, transparent 6px);
+  }
+  .bar-dur { font-size: 12px; font-weight: 600; color: #0f172a; white-space: nowrap; }
+  .bar-dur-outside {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap;
+  }
+  .del-session-btn {
+    width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+    border: none; background: transparent;
+    color: var(--border); font-size: 14px;
+    cursor: pointer; border-radius: 4px;
+    transition: color 0.15s;
+    flex-shrink: 0;
+    padding: 0;
+  }
+  .del-session-btn:hover { color: var(--danger); }
+  .rename-btn { font-size: 15px; }
+
+  .empty-state {
+    color: var(--muted); font-size: 16px; text-align: center;
+    padding: 40px 20px;
+  }
+
+  /* Finish summary banner (shown on the history screen right after finishing) */
+  #finish-summary {
+    display: none;
+    width: 100%; max-width: 400px;
+    padding: 16px 18px;
+    border-radius: var(--r);
+    background: linear-gradient(135deg, rgba(74,222,128,0.16), rgba(56,189,248,0.14));
+    border: 1px solid rgba(74,222,128,0.35);
+  }
+  #finish-summary.visible { display: block; }
+  #finish-summary.over {
+    background: linear-gradient(135deg, rgba(248,113,113,0.14), rgba(129,140,248,0.12));
+    border-color: rgba(248,113,113,0.3);
+  }
+  .fs-main { font-size: 18px; font-weight: 700; }
+  .fs-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Add / Edit person modal ── */
+  #modal-edit-user .panel { gap: 16px; }
+
+  /* Chime animation */
+  @keyframes chime-pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.6); }
+    100% { transform: scale(1); }
+  }
+  .chime-dot.pop { animation: chime-pop 0.3s ease-out; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════
+     SCREEN 1: User Select
+═══════════════════════════════════════════════════ -->
+<div id="screen-users" class="screen active">
+  <div class="screen-title">Who's <span>showering?</span></div>
+  <div class="user-list" id="user-list"></div>
+  <button class="add-user-btn" id="open-add-user">
+    <span>＋</span> Add person
+  </button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     SCREEN 2: Timer
+═══════════════════════════════════════════════════ -->
+<div id="screen-timer" class="screen">
+  <div id="wake-banner" class="visible">
+    ⚠️ Keep screen on &amp; unmute your device for audio alerts.
+    <button onclick="document.getElementById('wake-banner').classList.remove('visible')"
+      style="margin-left:auto;background:none;border:none;color:inherit;font-size:16px;cursor:pointer;">✕</button>
+  </div>
+
+  <div class="timer-topbar">
+    <button class="icon-btn" id="btn-back-users" title="Switch user">⬅</button>
+    <div class="current-user-chip" id="current-user-chip">
+      <div class="chip-dot" id="chip-dot"></div>
+      <span id="chip-name"></span>
+    </div>
+    <button class="icon-btn" id="btn-settings" title="Settings">⚙</button>
+  </div>
+
+  <div class="ring-wrap">
+    <svg class="ring-svg" viewBox="0 0 200 200" id="ring-svg">
+      <circle class="ring-bg" cx="100" cy="100" r="88" stroke-width="12"/>
+      <circle class="ring-progress" id="ring-progress" cx="100" cy="100" r="88"
+        stroke-width="12" stroke-dasharray="553" stroke-dashoffset="553"/>
+    </svg>
+    <div class="ring-center">
+      <div id="elapsed-display">0:00</div>
+      <div id="interval-label">next ding in —</div>
+    </div>
+  </div>
+
+  <div class="chime-row">
+    <span id="chime-label" style="margin-right:4px"></span>
+    <div class="chime-dots" id="chime-dots"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-primary" id="btn-start-stop">Start</button>
+    <button class="btn-finish" id="btn-finish" style="display:none">✓ Finish shower</button>
+    <div class="btn-row">
+      <button class="btn-secondary" id="btn-history">History</button>
+      <button class="btn-secondary" id="btn-reset" disabled>Reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     SCREEN 3: History
+═══════════════════════════════════════════════════ -->
+<div id="screen-history" class="screen">
+  <div class="history-topbar">
+    <button class="back-btn" id="btn-back-timer">←</button>
+    <div class="history-title">Shower History</div>
+    <button class="back-btn" id="btn-clear-user-history" title="Clear history" style="margin-left:auto;font-size:16px">🗑</button>
+  </div>
+  <div class="user-tabs" id="history-tabs"></div>
+  <div id="finish-summary"></div>
+  <div class="stats-row" id="stats-row"></div>
+  <div class="bars-section" id="bars-section"></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     SETTINGS PANEL
+═══════════════════════════════════════════════════ -->
+<div class="overlay" id="overlay-settings">
+  <div class="panel">
+    <div class="panel-handle"></div>
+    <div class="panel-title">Settings</div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Interval</div>
+        <div class="setting-sub">Chime every N minutes</div>
+      </div>
+      <div class="stepper">
+        <button class="step-btn" id="interval-dec">−</button>
+        <div class="step-val" id="interval-val">2</div>
+        <button class="step-btn" id="interval-inc">＋</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Voice announcement</div>
+        <div class="setting-sub">Speak elapsed time after chimes</div>
+      </div>
+      <div class="toggle-wrap">
+        <label class="toggle">
+          <input type="checkbox" id="toggle-speech">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+    </div>
+
+    <div>
+      <div class="setting-label" style="margin-bottom:10px">People</div>
+      <div class="user-mgmt" id="settings-user-list"></div>
+      <button class="add-user-btn" id="btn-add-user-settings" style="margin-top:10px;max-width:100%">
+        <span>＋</span> Add person
+      </button>
+    </div>
+
+    <button class="btn-primary" id="btn-close-settings" style="margin-top:4px">Done</button>
+    <button class="btn-secondary" onclick="location.reload()" style="font-size:13px;color:var(--muted);border-color:transparent;padding:8px">Reload app</button>
+  </div>
+</div>
+
+<!-- ADD / EDIT PERSON MODAL -->
+<div class="overlay" id="modal-edit-user">
+  <div class="panel">
+    <div class="panel-handle"></div>
+    <div class="panel-title" id="modal-edit-title">Add person</div>
+    <div>
+      <div class="setting-label" style="margin-bottom:8px">Name</div>
+      <input class="text-input" id="edit-name" placeholder="e.g. Alex" maxlength="20" style="width:100%">
+    </div>
+    <div>
+      <div class="setting-label" style="margin-bottom:8px">Icon</div>
+      <div class="emoji-pick" id="emoji-pick"></div>
+    </div>
+    <div>
+      <div class="setting-label" style="margin-bottom:8px">Color</div>
+      <div class="color-pick" id="color-pick"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn-secondary" id="btn-cancel-edit">Cancel</button>
+      <button class="btn-primary" id="btn-confirm-edit" style="flex:2">Add person</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+var STORAGE_KEY = 'shower_timer';
+var DEFAULT_EMOJIS = ['🚿','🧒','👤','🦁','🐻','🌊','⭐','🔥','🌸','🎯'];
+var CIRCUMFERENCE = 2 * Math.PI * 88; // ~553
+
+// ─── State ────────────────────────────────────────────────────────────────────
+var state = {
+  users: [],
+  settings: { intervalMinutes: 2, speechEnabled: false },
+  sessions: []
+};
+var currentUserId = null;
+var currentSessionId = null;    // id of the in-progress shower; one shower = one record
+var timerRunning = false;
+var timerStartMs = 0;
+var timerElapsedMs = 0;         // elapsed before last start (for pause support)
+var lastNotifiedMinute = 0;
+var tickInterval = null;
+var keepAliveId = null;
+var wakeLock = null;
+var audioCtx = null;
+var editingUserId = null;   // null = adding new, string = editing existing
+var editEmoji = DEFAULT_EMOJIS[0];
+var editColor = '#38bdf8';
+var speechUnlocked = false;
+
+var USER_COLORS = ['#38bdf8','#4ade80','#f472b6','#fb923c','#a78bfa','#facc15','#f87171','#2dd4bf'];
+
+// ─── Persistence ──────────────────────────────────────────────────────────────
+function loadState() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      var saved = JSON.parse(raw);
+      if (saved.users) state.users = saved.users;
+      if (saved.settings) state.settings = Object.assign(state.settings, saved.settings);
+      if (saved.sessions) state.sessions = saved.sessions;
+    }
+  } catch(e) {}
+  if (!state.users.length) {
+    state.users = [
+      { id: uid(), name: 'Me', color: '#38bdf8', icon: '🚿' }
+    ];
+  }
+  saveState();
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch(e) {}
+}
+
+function uid() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(function(s) {
+    s.classList.remove('active');
+  });
+  document.getElementById(id).classList.add('active');
+}
+
+// ─── User Select screen ───────────────────────────────────────────────────────
+function renderUserList() {
+  var list = document.getElementById('user-list');
+  list.innerHTML = '';
+  state.users.forEach(function(u) {
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;align-items:center;gap:8px;width:100%';
+    var btn = document.createElement('button');
+    btn.className = 'user-btn';
+    btn.style.flex = '1';
+    btn.innerHTML =
+      '<div class="user-avatar" style="background:' + u.color + '22">' + u.icon + '</div>' +
+      '<div class="user-name">' + escHtml(u.name) + '</div>' +
+      '<span style="color:var(--muted);font-size:22px">›</span>';
+    btn.addEventListener('click', function() { selectUser(u.id); });
+    var editBtn = document.createElement('button');
+    editBtn.className = 'icon-btn';
+    editBtn.title = 'Edit';
+    editBtn.style.cssText = 'flex-shrink:0;font-size:16px';
+    editBtn.textContent = '✎';
+    editBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openEditUser(u.id);
+    });
+    wrap.appendChild(btn);
+    wrap.appendChild(editBtn);
+    list.appendChild(wrap);
+  });
+}
+
+function selectUser(id) {
+  currentUserId = id;
+  var u = userById(id);
+  document.getElementById('chip-name').textContent = u.name;
+  document.getElementById('chip-dot').style.background = u.color;
+  // tint ring with user color
+  document.getElementById('ring-progress').style.stroke = u.color;
+  resetTimerState();
+  showScreen('screen-timer');
+  updateWakeBanner();
+}
+
+function userById(id) {
+  return state.users.find(function(u) { return u.id === id; }) || state.users[0];
+}
+
+// ─── Wake Lock ────────────────────────────────────────────────────────────────
+function updateWakeBanner() {
+  var banner = document.getElementById('wake-banner');
+  if ('wakeLock' in navigator) {
+    banner.classList.remove('visible');
+  } else {
+    banner.classList.add('visible');
+  }
+}
+
+async function requestWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+  } catch(e) {}
+}
+
+function releaseWakeLock() {
+  if (wakeLock) { wakeLock.release(); wakeLock = null; }
+}
+
+document.addEventListener('visibilitychange', function() {
+  if (document.visibilityState === 'visible' && timerRunning) {
+    requestWakeLock();
+    ensureAudio();
+  }
+});
+
+// ─── Audio ────────────────────────────────────────────────────────────────────
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') return audioCtx.resume();
+  return Promise.resolve();
+}
+
+// Schedule a silent 1-sample buffer every 15s to prevent iOS from suspending
+// the AudioContext while the timer is running.
+function startKeepAlive() {
+  stopKeepAlive();
+  keepAliveId = setInterval(function() {
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    } else {
+      var buf = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+      var src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.start(0);
+    }
+  }, 15000);
+}
+
+function stopKeepAlive() {
+  if (keepAliveId) { clearInterval(keepAliveId); keepAliveId = null; }
+}
+
+function playTone(freq, gainVal, durationMs, startOffset) {
+  var ctx = audioCtx;
+  var now = ctx.currentTime + (startOffset || 0);
+  var osc = ctx.createOscillator();
+  var gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
+  osc.start(now);
+  osc.stop(now + durationMs / 1000 + 0.05);
+}
+
+// Clocktower sequence: bongs for groups of 5 min, chimes for remainder.
+// Caller must ensure AudioContext is running before calling.
+function playClockSequence(elapsedMinutes) {
+  var bongs = Math.floor(elapsedMinutes / 5);
+  var chimes = elapsedMinutes % 5;
+  var gapSec = 0.22;
+  var offset = 0;
+  for (var b = 0; b < bongs; b++) {
+    playTone(659, 1.0, 1600, offset);
+    playTone(988, 0.55, 1200, offset + 0.02);
+    offset += gapSec * 2.5;
+  }
+  if (bongs > 0 && chimes > 0) offset += gapSec;
+  for (var c = 0; c < chimes; c++) {
+    playTone(880, 0.9, 700, offset);
+    playTone(1108, 0.3, 500, offset + 0.01);
+    offset += gapSec;
+  }
+  return offset * 1000;
+}
+
+// ─── Speech ───────────────────────────────────────────────────────────────────
+// iOS requires speechSynthesis to be primed from a user gesture before it will
+// work in setTimeout callbacks. Call this once per user interaction.
+function unlockSpeech() {
+  if (speechUnlocked || !window.speechSynthesis) return;
+  var silent = new SpeechSynthesisUtterance('');
+  silent.volume = 0;
+  speechSynthesis.speak(silent);
+  speechUnlocked = true;
+}
+
+function speak(elapsedMs) {
+  if (!state.settings.speechEnabled) return;
+  if (!window.speechSynthesis) return;
+  // iOS can pause synthesis between utterances; resume() un-sticks it.
+  if (speechSynthesis.paused) speechSynthesis.resume();
+  var mins = Math.floor(elapsedMs / 60000);
+  var secs = Math.floor((elapsedMs % 60000) / 1000);
+  var text = secs === 0 ? mins + ' minutes' : mins + ' minutes ' + secs + ' seconds';
+  var u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.0; u.volume = 1.0;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+// ─── Timer logic ──────────────────────────────────────────────────────────────
+function resetTimerState() {
+  clearInterval(tickInterval);
+  tickInterval = null;
+  timerRunning = false;
+  timerStartMs = 0;
+  timerElapsedMs = 0;
+  currentSessionId = null;      // next Start begins a brand-new shower
+  lastNotifiedMinute = 0;
+  stopKeepAlive();
+  updateTimerDisplay(0);
+  updateRing(0, 0);
+  updateChimeDots(0);
+  document.getElementById('btn-start-stop').textContent = 'Start';
+  document.getElementById('btn-start-stop').classList.remove('running');
+  document.getElementById('btn-finish').style.display = 'none';
+  document.getElementById('btn-reset').disabled = true;
+  document.getElementById('interval-label').textContent = 'next ding in —';
+  releaseWakeLock();
+}
+
+function startTimer() {
+  ensureAudio().then(function() {
+    playTone(880, 0.6, 800, 0);
+  });
+  unlockSpeech();
+  // Mint a session id on the first start of a shower; Resume keeps the same id so the
+  // whole shower stays one record.
+  if (!currentSessionId) currentSessionId = uid();
+  timerStartMs = Date.now() - timerElapsedMs;
+  timerRunning = true;
+  lastNotifiedMinute = Math.floor(timerElapsedMs / 60000);
+  tickInterval = setInterval(timerTick, 250);
+  document.getElementById('btn-start-stop').textContent = 'Pause';
+  document.getElementById('btn-start-stop').classList.add('running');
+  document.getElementById('btn-finish').style.display = 'block';
+  document.getElementById('btn-reset').disabled = false;
+  startKeepAlive();
+  requestWakeLock();
+}
+
+// Pause the shower. Records progress so a record survives the app closing, but keyed by
+// currentSessionId (upsert) so pausing and resuming never creates a second entry.
+function stopTimer() {
+  if (!timerRunning) return;
+  clearInterval(tickInterval);
+  tickInterval = null;
+  timerRunning = false;
+  timerElapsedMs = Date.now() - timerStartMs;
+  stopKeepAlive();
+  document.getElementById('btn-start-stop').textContent = 'Resume';
+  document.getElementById('btn-start-stop').classList.remove('running');
+  releaseWakeLock();
+  if (timerElapsedMs > 10000) { // only record if >10 seconds
+    commitSession(timerElapsedMs);
+  }
+}
+
+// Finish the shower: commit the final duration once, end the session, and jump to the
+// history screen with a summary comparing this shower to the user's average.
+function finishTimer() {
+  var elapsed = timerRunning ? (Date.now() - timerStartMs) : timerElapsedMs;
+  clearInterval(tickInterval);
+  tickInterval = null;
+  timerRunning = false;
+  stopKeepAlive();
+  releaseWakeLock();
+  var finishedId = currentSessionId;
+  var summary = null;
+  if (elapsed > 10000 && finishedId) {
+    commitSession(elapsed);
+    summary = buildFinishSummary(finishedId, elapsed);
+  }
+  resetTimerState();            // clears currentSessionId, hides Finish, relabels to Start
+  openHistory(summary);
+}
+
+function timerTick() {
+  var now = Date.now();
+  var elapsed = now - timerStartMs;
+  var intervalMs = state.settings.intervalMinutes * 60 * 1000;
+  var elapsedMinutes = Math.floor(elapsed / 60000);
+
+  // Check interval crossings (whole-minute boundaries that are multiples of interval)
+  if (elapsedMinutes > lastNotifiedMinute &&
+      elapsedMinutes > 0 &&
+      elapsedMinutes % state.settings.intervalMinutes === 0) {
+    lastNotifiedMinute = elapsedMinutes;
+    flashChimeDots(elapsedMinutes); // visual feedback is immediate
+    var capturedElapsed = elapsed;
+    var capturedMinutes = elapsedMinutes;
+    ensureAudio().then(function() {
+      var totalMs = playClockSequence(capturedMinutes);
+      if (state.settings.speechEnabled) {
+        setTimeout(function() { speak(capturedElapsed); }, totalMs + 300);
+      }
+    });
+  }
+
+  updateTimerDisplay(elapsed);
+
+  // Ring progress within current interval
+  var posInInterval = elapsed % intervalMs;
+  updateRing(posInInterval, intervalMs);
+
+  // Next ding countdown
+  var msUntilNext = intervalMs - posInInterval;
+  var secsUntilNext = Math.ceil(msUntilNext / 1000);
+  var minsUntilNext = Math.floor(secsUntilNext / 60);
+  var secsRem = secsUntilNext % 60;
+  var nextLabel = minsUntilNext > 0
+    ? 'next ding in ' + minsUntilNext + ':' + pad2(secsRem)
+    : 'next ding in ' + secsUntilNext + 's';
+  document.getElementById('interval-label').textContent = nextLabel;
+
+  updateChimeDots(elapsedMinutes);
+}
+
+// Upsert the current shower by currentSessionId: update the existing row if we've
+// already recorded this shower (e.g. it was paused earlier), otherwise insert. This is
+// what makes pause -> resume -> finish produce exactly one history entry.
+function commitSession(durationMs) {
+  var id = currentSessionId || uid();
+  var existing = state.sessions.find(function(s) { return s.id === id; });
+  if (existing) {
+    existing.durationMs = durationMs;
+  } else {
+    state.sessions.push({
+      id: id,
+      userId: currentUserId,
+      startedAt: new Date(Date.now() - durationMs).toISOString(),
+      durationMs: durationMs
+    });
+  }
+  // Keep last 200 sessions
+  if (state.sessions.length > 200) state.sessions = state.sessions.slice(-200);
+  saveState();
+}
+
+// Compare a just-finished shower to the average of this user's *other* showers.
+function buildFinishSummary(finishedId, durationMs) {
+  var others = state.sessions.filter(function(s) {
+    return s.userId === currentUserId && s.id !== finishedId;
+  });
+  if (!others.length) {
+    return { durationMs: durationMs, first: true };
+  }
+  var avg = others.reduce(function(a, s) { return a + s.durationMs; }, 0) / others.length;
+  return { durationMs: durationMs, avgMs: avg, deltaMs: durationMs - avg, first: false };
+}
+
+// ─── Display helpers ──────────────────────────────────────────────────────────
+function updateTimerDisplay(ms) {
+  var totalSec = Math.floor(ms / 1000);
+  var mins = Math.floor(totalSec / 60);
+  var secs = totalSec % 60;
+  document.getElementById('elapsed-display').textContent = mins + ':' + pad2(secs);
+}
+
+function updateRing(posInInterval, intervalMs) {
+  var frac = intervalMs > 0 ? posInInterval / intervalMs : 0;
+  var offset = CIRCUMFERENCE * (1 - frac);
+  document.getElementById('ring-progress').style.strokeDashoffset = offset;
+}
+
+function updateChimeDots(elapsedMinutes) {
+  // Show dots representing the current interval window
+  var intervalMins = state.settings.intervalMinutes;
+  var windowStart = Math.floor(elapsedMinutes / intervalMins) * intervalMins;
+  var minutesIntoWindow = elapsedMinutes - windowStart;
+  var container = document.getElementById('chime-dots');
+  var label = document.getElementById('chime-label');
+
+  // Show how many minutes we've passed in the current window
+  // plus a preview of the next ding count
+  var nextDing = windowStart + intervalMins;
+  var bongs = Math.floor(nextDing / 5);
+  var chimes = nextDing % 5;
+  var total = bongs + chimes;
+  if (total === 0) { container.innerHTML = ''; label.textContent = ''; return; }
+
+  label.textContent = 'next:';
+  var html = '';
+  for (var b = 0; b < bongs; b++) {
+    html += '<div class="chime-dot bong" title="bong"></div>';
+  }
+  for (var c = 0; c < chimes; c++) {
+    html += '<div class="chime-dot" title="chime"></div>';
+  }
+  container.innerHTML = html;
+}
+
+function flashChimeDots(elapsedMinutes) {
+  var bongs = Math.floor(elapsedMinutes / 5);
+  var chimes = elapsedMinutes % 5;
+  var total = bongs + chimes;
+  var container = document.getElementById('chime-dots');
+  var label = document.getElementById('chime-label');
+  label.textContent = 'now:';
+  var html = '';
+  for (var b = 0; b < bongs; b++) {
+    html += '<div class="chime-dot bong filled pop"></div>';
+  }
+  for (var c = 0; c < chimes; c++) {
+    html += '<div class="chime-dot filled pop"></div>';
+  }
+  container.innerHTML = html;
+  setTimeout(function() { updateChimeDots(elapsedMinutes); }, 1500);
+}
+
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─── History screen ───────────────────────────────────────────────────────────
+var historyUserId = null;
+
+function openHistory(summary) {
+  historyUserId = currentUserId;
+  renderHistoryTabs();
+  renderFinishSummary(summary);
+  renderHistoryContent();
+  showScreen('screen-history');
+}
+
+function renderFinishSummary(summary) {
+  var el = document.getElementById('finish-summary');
+  el.classList.remove('visible', 'over');
+  if (!summary) { el.innerHTML = ''; return; }
+  var dur = fmtDuration(summary.durationMs);
+  var main, sub;
+  if (summary.first) {
+    main = '🎉 First shower logged — ' + dur + '!';
+    sub = 'Take a few more and we\'ll compare you to your average.';
+  } else {
+    var delta = Math.abs(summary.deltaMs);
+    var avg = fmtDuration(summary.avgMs);
+    // Treat within 15s of average as "right on".
+    if (delta < 15000) {
+      main = '👍 ' + dur + ' — right on your average.';
+      sub = 'Your average is ' + avg + '.';
+    } else if (summary.deltaMs < 0) {
+      main = '🎉 ' + dur + ' — ' + fmtDuration(delta) + ' faster than average!';
+      sub = 'Your average is ' + avg + '. Nice work.';
+    } else {
+      main = '🚿 ' + dur + ' — ' + fmtDuration(delta) + ' over your average.';
+      sub = 'Your average is ' + avg + '.';
+      el.classList.add('over');
+    }
+  }
+  el.innerHTML = '<div class="fs-main">' + main + '</div><div class="fs-sub">' + sub + '</div>';
+  el.classList.add('visible');
+}
+
+function renderHistoryTabs() {
+  var tabs = document.getElementById('history-tabs');
+  tabs.innerHTML = '';
+  state.users.forEach(function(u) {
+    var btn = document.createElement('button');
+    btn.className = 'user-tab' + (u.id === historyUserId ? ' active' : '');
+    btn.textContent = u.icon + ' ' + u.name;
+    btn.addEventListener('click', function() {
+      historyUserId = u.id;
+      renderFinishSummary(null);   // summary is specific to the just-finished user
+      renderHistoryTabs();
+      renderHistoryContent();
+    });
+    tabs.appendChild(btn);
+  });
+}
+
+function renderHistoryContent() {
+  var sessions = state.sessions
+    .filter(function(s) { return s.userId === historyUserId; })
+    .slice(-30)
+    .reverse();
+
+  var statsEl = document.getElementById('stats-row');
+  var barsEl = document.getElementById('bars-section');
+
+  if (!sessions.length) {
+    statsEl.innerHTML = '';
+    barsEl.innerHTML = '<div class="empty-state">No showers logged yet.<br>Start the timer to begin tracking.</div>';
+    return;
+  }
+
+  // Stats
+  var durations = sessions.map(function(s) { return s.durationMs; });
+  var avg = durations.reduce(function(a,b){return a+b;},0) / durations.length;
+  var min = Math.min.apply(null, durations);
+  var max = Math.max.apply(null, durations);
+  statsEl.innerHTML =
+    statCard(fmtDuration(avg), 'Average') +
+    statCard(fmtDuration(min), 'Shortest') +
+    statCard(fmtDuration(max), 'Longest');
+
+  // Bars
+  var u = userById(historyUserId);
+  var maxDur = max;
+  var avgPct = maxDur > 0 ? Math.min(avg / maxDur * 100, 100) : 0;
+  var html = '<div class="bars-title-row">' +
+    '<div class="bars-title">Last ' + sessions.length + ' showers</div>' +
+    '<div class="avg-legend"><span class="avg-legend-swatch"></span>avg ' + fmtDuration(avg) + '</div>' +
+  '</div>';
+  sessions.forEach(function(s) {
+    var frac = maxDur > 0 ? s.durationMs / maxDur : 0;
+    var pct = Math.max(frac * 100, 2);
+    var dateStr = fmtDate(s.startedAt);
+    var ampm = fmtAmPm(s.startedAt);
+    var dur = fmtDuration(s.durationMs);
+    var showInside = pct > 25;
+    var key = escHtml(s.id || s.startedAt);
+    html += '<div class="bar-row">' +
+      '<div class="bar-date">' + dateStr +
+        ' <span class="bar-ampm">(' + ampm + ')</span></div>' +
+      '<div class="bar-track">' +
+        '<div class="bar-fill" style="width:' + pct + '%;background:' + u.color + '">' +
+          (showInside ? '<span class="bar-dur">' + dur + '</span>' : '') +
+        '</div>' +
+        (!showInside ? '<span class="bar-dur-outside" style="left:calc(' + pct + '% + 8px)">' + dur + '</span>' : '') +
+        '<div class="avg-line" style="left:' + avgPct + '%"></div>' +
+      '</div>' +
+      '<button class="del-session-btn" data-key="' + key + '" title="Remove entry">✕</button>' +
+    '</div>';
+  });
+  barsEl.innerHTML = html;
+}
+
+function statCard(val, label) {
+  return '<div class="stat-card"><div class="stat-val">' + val + '</div><div class="stat-label">' + label + '</div></div>';
+}
+
+function fmtDuration(ms) {
+  var totalSec = Math.round(ms / 1000);
+  var mins = Math.floor(totalSec / 60);
+  var secs = totalSec % 60;
+  return mins + ':' + pad2(secs);
+}
+
+function fmtDate(iso) {
+  var d = new Date(iso);
+  var today = new Date();
+  var yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === yesterday.toDateString()) return 'Yest.';
+  return (d.getMonth()+1) + '/' + d.getDate();
+}
+
+// Morning/afternoon marker: 'A' before noon, 'P' from noon on. startedAt is
+// stored as a UTC ISO string; getHours() reads it back in the device's *local*
+// zone, so the marker reflects when the shower actually happened. Using
+// getUTCHours() here would be the time-zone bug — a 7am shower could read as 'P'.
+function fmtAmPm(iso) {
+  return new Date(iso).getHours() < 12 ? 'A' : 'P';
+}
+
+// ─── Settings panel ───────────────────────────────────────────────────────────
+function openSettings() {
+  document.getElementById('interval-val').textContent = state.settings.intervalMinutes;
+  document.getElementById('toggle-speech').checked = state.settings.speechEnabled;
+  renderSettingsUserList();
+  document.getElementById('overlay-settings').classList.add('open');
+}
+
+function closeSettings() {
+  document.getElementById('overlay-settings').classList.remove('open');
+}
+
+function renderSettingsUserList() {
+  var el = document.getElementById('settings-user-list');
+  el.innerHTML = '';
+  state.users.forEach(function(u) {
+    var row = document.createElement('div');
+    row.className = 'user-mgmt-row';
+    row.innerHTML =
+      '<div class="user-avatar" style="background:' + u.color + '22;width:32px;height:32px;font-size:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + u.icon + '</div>' +
+      '<span class="user-mgmt-name">' + escHtml(u.name) + '</span>' +
+      '<button class="del-btn rename-btn" data-id="' + u.id + '" title="Edit">✎</button>' +
+      (state.users.length > 1
+        ? '<button class="del-btn" data-id="' + u.id + '" title="Remove">✕</button>'
+        : '');
+    el.appendChild(row);
+  });
+  el.querySelectorAll('.rename-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      openEditUser(btn.dataset.id);
+    });
+  });
+  el.querySelectorAll('.del-btn:not(.rename-btn)').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = btn.dataset.id;
+      state.users = state.users.filter(function(u) { return u.id !== id; });
+      if (currentUserId === id) currentUserId = state.users[0].id;
+      saveState();
+      renderSettingsUserList();
+      renderUserList();
+    });
+  });
+}
+
+// ─── Add / Edit person modal ───────────────────────────────────────────────────
+function openAddUser() {
+  editingUserId = null;
+  editEmoji = DEFAULT_EMOJIS[0];
+  editColor = USER_COLORS[state.users.length % USER_COLORS.length];
+  document.getElementById('edit-name').value = '';
+  document.getElementById('modal-edit-title').textContent = 'Add person';
+  document.getElementById('btn-confirm-edit').textContent = 'Add person';
+  renderEmojiPicker();
+  renderColorPicker();
+  document.getElementById('modal-edit-user').classList.add('open');
+  setTimeout(function() { document.getElementById('edit-name').focus(); }, 50);
+}
+
+function openEditUser(id) {
+  var u = userById(id);
+  editingUserId = id;
+  editEmoji = u.icon;
+  editColor = u.color;
+  document.getElementById('edit-name').value = u.name;
+  document.getElementById('modal-edit-title').textContent = 'Edit person';
+  document.getElementById('btn-confirm-edit').textContent = 'Save';
+  renderEmojiPicker();
+  renderColorPicker();
+  document.getElementById('modal-edit-user').classList.add('open');
+  setTimeout(function() { document.getElementById('edit-name').focus(); }, 50);
+}
+
+function closeEditModal() {
+  document.getElementById('modal-edit-user').classList.remove('open');
+}
+
+function renderEmojiPicker() {
+  var el = document.getElementById('emoji-pick');
+  el.innerHTML = '';
+  DEFAULT_EMOJIS.forEach(function(em) {
+    var span = document.createElement('span');
+    span.className = 'emoji-opt' + (em === editEmoji ? ' selected' : '');
+    span.textContent = em;
+    span.addEventListener('click', function() {
+      editEmoji = em;
+      renderEmojiPicker();
+    });
+    el.appendChild(span);
+  });
+}
+
+function renderColorPicker() {
+  var el = document.getElementById('color-pick');
+  el.innerHTML = '';
+  USER_COLORS.forEach(function(c) {
+    var swatch = document.createElement('div');
+    swatch.className = 'color-opt' + (c === editColor ? ' selected' : '');
+    swatch.style.background = c;
+    swatch.addEventListener('click', function() {
+      editColor = c;
+      renderColorPicker();
+    });
+    el.appendChild(swatch);
+  });
+}
+
+function saveUserFromModal() {
+  var name = document.getElementById('edit-name').value.trim();
+  if (!name) return;
+  if (editingUserId) {
+    var user = userById(editingUserId);
+    if (user) {
+      user.name = name;
+      user.icon = editEmoji;
+      user.color = editColor;
+      if (currentUserId === editingUserId) {
+        document.getElementById('chip-name').textContent = name;
+        document.getElementById('chip-dot').style.background = editColor;
+        document.getElementById('ring-progress').style.stroke = editColor;
+      }
+    }
+  } else {
+    state.users.push({ id: uid(), name: name, color: editColor, icon: editEmoji });
+  }
+  saveState();
+  renderUserList();
+  renderSettingsUserList();
+  closeEditModal();
+}
+
+// ─── Event wiring ─────────────────────────────────────────────────────────────
+document.getElementById('btn-start-stop').addEventListener('click', function() {
+  if (!timerRunning) {
+    startTimer();
+  } else {
+    stopTimer();
+  }
+});
+
+document.getElementById('btn-reset').addEventListener('click', function() {
+  if (timerRunning) stopTimer();
+  resetTimerState();
+});
+
+document.getElementById('btn-back-users').addEventListener('click', function() {
+  if (timerRunning) stopTimer();
+  resetTimerState();
+  showScreen('screen-users');
+});
+
+document.getElementById('btn-history').addEventListener('click', function() { openHistory(); });
+document.getElementById('btn-finish').addEventListener('click', finishTimer);
+document.getElementById('btn-back-timer').addEventListener('click', function() { showScreen('screen-timer'); });
+document.getElementById('btn-clear-user-history').addEventListener('click', function() {
+  if (!confirm('Clear all history for this person?')) return;
+  state.sessions = state.sessions.filter(function(s) { return s.userId !== historyUserId; });
+  saveState();
+  renderHistoryContent();
+});
+document.getElementById('bars-section').addEventListener('click', function(e) {
+  var btn = e.target.closest('.del-session-btn');
+  if (!btn) return;
+  var key = btn.dataset.key;
+  state.sessions = state.sessions.filter(function(s) {
+    return (s.id || s.startedAt) !== key;
+  });
+  saveState();
+  renderHistoryContent();
+});
+
+document.getElementById('btn-settings').addEventListener('click', openSettings);
+document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
+document.getElementById('overlay-settings').addEventListener('click', function(e) {
+  if (e.target === this) closeSettings();
+});
+
+document.getElementById('interval-dec').addEventListener('click', function() {
+  if (state.settings.intervalMinutes > 1) {
+    state.settings.intervalMinutes--;
+    document.getElementById('interval-val').textContent = state.settings.intervalMinutes;
+    saveState();
+  }
+});
+document.getElementById('interval-inc').addEventListener('click', function() {
+  if (state.settings.intervalMinutes < 15) {
+    state.settings.intervalMinutes++;
+    document.getElementById('interval-val').textContent = state.settings.intervalMinutes;
+    saveState();
+  }
+});
+document.getElementById('toggle-speech').addEventListener('change', function() {
+  state.settings.speechEnabled = this.checked;
+  saveState();
+});
+
+document.getElementById('open-add-user').addEventListener('click', openAddUser);
+document.getElementById('btn-add-user-settings').addEventListener('click', openAddUser);
+document.getElementById('btn-cancel-edit').addEventListener('click', closeEditModal);
+document.getElementById('btn-confirm-edit').addEventListener('click', saveUserFromModal);
+document.getElementById('edit-name').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') saveUserFromModal();
+});
+document.getElementById('modal-edit-user').addEventListener('click', function(e) {
+  if (e.target === this) closeEditModal();
+});
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+loadState();
+renderUserList();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
+}
+</script>
+</body>
+</html>
