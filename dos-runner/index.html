@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DOS Runner</title>
-  <!-- js-dos's own CDN (v8.js-dos.com) has been unreliable, so load the npm release from jsdelivr. -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/js-dos@8.5.4/dist/js-dos.css">
-  <script src="https://cdn.jsdelivr.net/npm/js-dos@8.5.4/dist/js-dos.js"></script>
+  <!-- Self-hosted copy of js-dos 8.5.4: its own CDN (v8.js-dos.com) has gone down before. See vendor/README.md. -->
+  <link rel="stylesheet" href="vendor/js-dos/js-dos.css">
+  <script src="vendor/js-dos/js-dos.js"></script>
   <style>
     :root { color-scheme: light dark; --bg: #f9fafb; --fg: #111827; --muted: #6b7280; --card: #fff; --border: #d1d5db; --accent: #2563eb; }
     @media (prefers-color-scheme: dark) {
@@ -59,9 +59,10 @@
   <div id="dos"></div>
 
   <script type="module">
-    import { unzipSync, zipSync, strToU8 } from 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js';
+    import { unzipSync, zipSync, strToU8 } from './vendor/fflate/browser.js';
 
-    const EMULATORS = 'https://cdn.jsdelivr.net/npm/js-dos@8.5.4/dist/emulators/';
+    // Absolute, because js-dos resolves it from inside a blob: worker.
+    const EMULATORS = new URL('vendor/js-dos/emulators/', location.href).href;
     const $ = id => document.getElementById(id);
     let files = null;
 
